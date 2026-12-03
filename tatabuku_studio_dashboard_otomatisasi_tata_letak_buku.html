@@ -1,0 +1,2286 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TataBuku Studio — Otomatisasi Tata Letak Buku</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts (Standar Buku Cetak) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX untuk Render Rumus Matematika -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Mammoth.js untuk membaca file .docx di browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+
+  <!-- Docx.js & FileSaver.js untuk ekspor ke .docx -->
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <style>
+    :root {
+      --accent-bg: #f1f5f9;
+      --accent-border: #64748b;
+      --accent-dark: #334155;
+      --accent-muted: #94a3b8;
+      --accent-watermark: #e2e8f0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
+
+    /* Kertas Buku di Preview (Selalu Putih Bersih) */
+    .book-page {
+      background-color: #ffffff !important;
+      color: #111827 !important;
+      position: relative;
+      box-sizing: border-box;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(203, 213, 225, 0.7);
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    /* Efek Lipatan Tengah (Spine Shadow) pada Book Spread */
+    .spread-row .book-page.is-even::after {
+      content: '';
+      position: absolute;
+      top: 0; right: 0; width: 28px; height: 100%;
+      background: linear-gradient(to left, rgba(15, 23, 42, 0.11), rgba(15, 23, 42, 0.03) 45%, transparent);
+      pointer-events: none;
+    }
+    .spread-row .book-page.is-odd::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; width: 28px; height: 100%;
+      background: linear-gradient(to right, rgba(15, 23, 42, 0.11), rgba(15, 23, 42, 0.03) 45%, transparent);
+      pointer-events: none;
+    }
+
+    /* ==================== 3 GAYA DROP CAP ==================== */
+    .dropcap-classic::first-letter {
+      float: left;
+      font-size: 3.45em;
+      line-height: 0.8;
+      padding-right: 0.12em;
+      padding-top: 0.06em;
+      font-weight: 700;
+      color: var(--accent-dark);
+    }
+
+    .dropcap-boxed::first-letter {
+      float: left;
+      font-size: 2.75em;
+      line-height: 0.9;
+      padding: 0.12em 0.22em;
+      margin-right: 0.18em;
+      margin-top: 0.05em;
+      font-weight: 700;
+      color: var(--accent-dark);
+      background-color: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      border-radius: 3px;
+    }
+
+    .dropcap-accent::first-letter {
+      float: left;
+      font-size: 3.1em;
+      line-height: 0.85;
+      padding: 0.04em 0.18em 0.04em 0.16em;
+      margin-right: 0.16em;
+      margin-top: 0.04em;
+      font-weight: 700;
+      color: #0f172a;
+      border-left: 3.5px solid var(--accent-dark);
+      border-bottom: 1.5px solid var(--accent-border);
+    }
+
+    /* ==================== ELEMEN KONTEN BUKU ==================== */
+    .book-blockquote {
+      background-color: var(--accent-bg);
+      border-left: 3px solid var(--accent-border);
+      padding: 8px 12px;
+      margin: 10px 0;
+      font-style: italic;
+      color: #334155;
+      text-indent: 0 !important;
+    }
+
+    .book-divider {
+      text-align: center;
+      margin: 12px 0;
+      letter-spacing: 0.45em;
+      color: var(--accent-muted);
+      font-size: 0.9em;
+      text-indent: 0 !important;
+    }
+
+    /* Gambar & Caption */
+    .book-figure {
+      margin: 12px 0;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .book-figure img {
+      max-width: 100%;
+      max-height: 220px;
+      height: auto;
+      margin: 0 auto;
+      display: block;
+      border: 1px solid #e2e8f0;
+      border-radius: 3px;
+      padding: 4px;
+      background: #ffffff;
+    }
+    .book-figcaption {
+      font-size: 0.82em;
+      font-style: italic;
+      color: #475569;
+      margin-top: 5px;
+      text-align: center;
+    }
+
+    /* Tabel Bergaya Buku Cetak */
+    .book-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.86em;
+      line-height: 1.35;
+    }
+    .book-table.style-academic {
+      border-top: 1.5pt solid var(--accent-dark);
+      border-bottom: 1.5pt solid var(--accent-dark);
+    }
+    .book-table.style-academic th {
+      border-bottom: 0.8pt solid var(--accent-border);
+      background-color: var(--accent-bg);
+      font-weight: 700;
+      text-align: left;
+      padding: 5px 7px;
+      color: #0f172a;
+    }
+    .book-table.style-academic td {
+      padding: 4.5px 7px;
+      border-bottom: 0.4pt solid #e2e8f0;
+      vertical-align: top;
+    }
+    .book-table.style-academic tr:last-child td {
+      border-bottom: none;
+    }
+
+    .book-table.style-grid th,
+    .book-table.style-grid td {
+      border: 0.5pt solid var(--accent-muted);
+      padding: 5px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .book-table.style-grid th {
+      background-color: var(--accent-bg);
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    /* Rumus Matematika Blok */
+    .book-math-block {
+      margin: 10px 0;
+      padding: 6px 10px;
+      text-align: center;
+      background-color: #f8fafc;
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+    .katex { font-size: 1.02em; }
+
+    /* Dot leader Daftar Isi */
+    .toc-row {
+      display: flex;
+      align-items: baseline;
+      margin-bottom: 6px;
+      font-size: 0.94em;
+    }
+    .toc-dots {
+      flex: 1;
+      border-bottom: 1px dotted #94a3b8;
+      margin: 0 8px;
+      position: relative;
+      top: -3px;
+    }
+
+    #measure-sandbox {
+      position: fixed;
+      left: -99999px;
+      top: 0;
+      visibility: hidden;
+      pointer-events: none;
+      box-sizing: border-box;
+    }
+  </style>
+
+  <style id="dynamic-print-style"></style>
+</head>
+
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen flex flex-col overflow-hidden transition-colors duration-200">
+
+  <!-- ==================== TOP BAR ==================== -->
+  <header class="no-print h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 flex items-center justify-between gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <i data-lucide="book-open-check" class="w-5 h-5"></i>
+      </div>
+      <div class="leading-tight truncate">
+        <h1 class="font-bold text-base tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+          TataBuku Studio
+          <span class="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">v2 Pro</span>
+        </h1>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden md:block">Otomatisasi Layout Buku · Gambar · Tabel · Rumus KaTeX</p>
+      </div>
+    </div>
+
+    <!-- Statistik Cepat -->
+    <div class="hidden xl:flex items-center gap-4 bg-slate-50 dark:bg-slate-800/70 px-4 py-1.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-400"></i>
+        <span class="text-slate-500 dark:text-slate-400">Bagian:</span>
+        <strong id="stat-chapters" class="text-slate-800 dark:text-slate-100">0</strong>
+      </div>
+      <div class="w-px h-3.5 bg-slate-300 dark:bg-slate-700"></div>
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="align-left" class="w-3.5 h-3.5 text-slate-400"></i>
+        <span class="text-slate-500 dark:text-slate-400">Kata:</span>
+        <strong id="stat-words" class="text-slate-800 dark:text-slate-100">0</strong>
+      </div>
+      <div class="w-px h-3.5 bg-slate-300 dark:bg-slate-700"></div>
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="file-text" class="w-3.5 h-3.5 text-slate-400"></i>
+        <span class="text-slate-500 dark:text-slate-400">Halaman:</span>
+        <strong id="stat-pages" class="text-indigo-600 dark:text-indigo-400">0</strong>
+      </div>
+    </div>
+
+    <!-- Aksi Kanan -->
+    <div class="flex items-center gap-2">
+      <button id="btn-load-sample" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <span>Muat Contoh</span>
+      </button>
+
+      <button id="btn-theme-toggle" title="Ubah Tema Terang/Gelap" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+        <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+        <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+      </button>
+
+      <button id="btn-export-docx" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-800 dark:text-white bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition">
+        <i data-lucide="file-code-2" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+        <span class="hidden sm:inline">Unduh Word (.docx)</span>
+        <span class="sm:hidden">.docx</span>
+      </button>
+
+      <button id="btn-export-pdf" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 shadow-sm transition">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+        <span class="hidden sm:inline">Unduh PDF Siap Cetak</span>
+        <span class="sm:hidden">PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- ==================== SIDEBAR KIRI ==================== -->
+    <aside class="no-print w-full lg:w-[375px] xl:w-[395px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 max-h-[45vh] lg:max-h-none z-20">
+
+      <!-- 4 Tab Navigasi -->
+      <nav class="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/80 shrink-0">
+        <button data-tab="naskah" class="tab-btn flex flex-col items-center justify-center gap-1 py-3 text-[11px] font-semibold border-b-2 border-slate-900 dark:border-indigo-500 text-slate-900 dark:text-white transition">
+          <i data-lucide="file-up" class="w-4 h-4"></i>
+          <span>Naskah</span>
+        </button>
+        <button data-tab="ukuran" class="tab-btn flex flex-col items-center justify-center gap-1 py-3 text-[11px] font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">
+          <i data-lucide="ruler" class="w-4 h-4"></i>
+          <span>Ukuran</span>
+        </button>
+        <button data-tab="tipografi" class="tab-btn flex flex-col items-center justify-center gap-1 py-3 text-[11px] font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">
+          <i data-lucide="type" class="w-4 h-4"></i>
+          <span>Tipografi</span>
+        </button>
+        <button data-tab="hiasan" class="tab-btn flex flex-col items-center justify-center gap-1 py-3 text-[11px] font-medium border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition">
+          <i data-lucide="palette" class="w-4 h-4"></i>
+          <span>Estetika</span>
+        </button>
+      </nav>
+
+      <!-- Konten Tab -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- TAB 1: NASKAH -->
+        <section id="panel-naskah" class="tab-panel space-y-5">
+          <!-- Dropzone .docx -->
+          <div id="dropzone" class="relative border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-5 text-center hover:border-indigo-500 dark:hover:border-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/20 transition cursor-pointer group">
+            <input type="file" id="docx-input" accept=".docx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            <div class="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-indigo-100 dark:group-hover:bg-indigo-900/50 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 flex items-center justify-center mx-auto mb-2.5 transition">
+              <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+            </div>
+            <p class="text-xs font-semibold text-slate-800 dark:text-slate-100">Unggah Naskah Word (.docx)</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Mendukung teks, gambar, tabel & rumus LaTeX ($...$)</p>
+            <p id="upload-filename" class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400 mt-2 hidden"></p>
+          </div>
+
+          <!-- Ringkasan Deteksi Elemen -->
+          <div class="grid grid-cols-4 gap-2">
+            <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center">
+              <div id="detect-chapters" class="text-sm font-bold text-slate-900 dark:text-white">0</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Bab</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center">
+              <div id="detect-images" class="text-sm font-bold text-indigo-600 dark:text-indigo-400">0</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Gambar</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center">
+              <div id="detect-tables" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">0</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Tabel</div>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-center">
+              <div id="detect-math" class="text-sm font-bold text-amber-600 dark:text-amber-400">0</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Rumus</div>
+            </div>
+          </div>
+
+          <!-- Metadata Buku -->
+          <div class="space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Metadata Buku</h3>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Judul Buku</label>
+              <input id="input-title" type="text" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Subjudul</label>
+              <input id="input-subtitle" type="text" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Nama Penulis</label>
+              <input id="input-author" type="text" class="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <!-- Smart Sanitizer -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Pembersih Otomatis</h3>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Hapus spasi ganda & enter kosong</span>
+              <input id="toggle-clean-spaces" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Normalisasi tanda kutip lengkung (“...”)</span>
+              <input id="toggle-smart-quotes" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Sertakan Daftar Isi Otomatis</span>
+              <input id="toggle-auto-toc" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+          </div>
+
+          <!-- Inspektor Struktur -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Struktur Naskah</h3>
+              <span class="text-[10px] text-slate-400">Ubah tipe jika perlu</span>
+            </div>
+            <div id="structure-list" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: UKURAN & MARGIN -->
+        <section id="panel-ukuran" class="tab-panel hidden space-y-5">
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Preset Ukuran Buku</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button data-preset="unesco" class="preset-size-btn text-left p-3 rounded-xl border-2 border-slate-900 dark:border-indigo-500 bg-slate-50 dark:bg-slate-800/80 transition">
+                <div class="text-xs font-bold text-slate-900 dark:text-white">UNESCO</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">15,5 × 23 cm</div>
+              </button>
+              <button data-preset="a5" class="preset-size-btn text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Standar A5</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">14,8 × 21 cm</div>
+              </button>
+              <button data-preset="b5" class="preset-size-btn text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Akademik B5</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">17,6 × 25 cm</div>
+              </button>
+              <button data-preset="novel" class="preset-size-btn text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="text-xs font-bold text-slate-900 dark:text-white">Novel</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">14 × 20 cm</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Pengaturan Margin (mm)</h3>
+
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div>
+                <div class="font-semibold text-slate-800 dark:text-slate-100">Mirror Margins (Margin Cermin)</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400">Margin jilid otomatis pindah kiri/kanan</div>
+              </div>
+              <input id="toggle-mirror" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            </label>
+
+            <div class="space-y-3 pt-1">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 dark:text-slate-300">Margin Dalam / Jilid (Gutter)</span>
+                  <strong id="val-margin-inner" class="text-indigo-600 dark:text-indigo-400">22 mm</strong>
+                </div>
+                <input id="range-margin-inner" type="range" min="12" max="35" value="22" class="w-full accent-indigo-600" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 dark:text-slate-300">Margin Luar</span>
+                  <strong id="val-margin-outer" class="text-indigo-600 dark:text-indigo-400">18 mm</strong>
+                </div>
+                <input id="range-margin-outer" type="range" min="10" max="30" value="18" class="w-full accent-indigo-600" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 dark:text-slate-300">Margin Atas</span>
+                  <strong id="val-margin-top" class="text-indigo-600 dark:text-indigo-400">22 mm</strong>
+                </div>
+                <input id="range-margin-top" type="range" min="12" max="35" value="22" class="w-full accent-indigo-600" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 dark:text-slate-300">Margin Bawah</span>
+                  <strong id="val-margin-bottom" class="text-indigo-600 dark:text-indigo-400">22 mm</strong>
+                </div>
+                <input id="range-margin-bottom" type="range" min="12" max="35" value="22" class="w-full accent-indigo-600" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-200 dark:border-slate-800">
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div>
+                <div class="font-semibold text-slate-800 dark:text-slate-100">Bab Baru di Halaman Ganjil (Kanan)</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400">Sisipkan halaman genap kosong otomatis</div>
+              </div>
+              <input id="toggle-odd-chapter" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            </label>
+          </div>
+        </section>
+
+        <!-- TAB 3: TIPOGRAFI & DROP CAP -->
+        <section id="panel-tipografi" class="tab-panel hidden space-y-5">
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Jenis Font Buku</h3>
+            <select id="select-font" class="w-full px-3 py-2.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="EB Garamond">EB Garamond (Klasik Penerbitan)</option>
+              <option value="Lora">Lora (Modern & Nyaman Dibaca)</option>
+              <option value="Crimson Pro">Crimson Pro (Elegan & Tajam)</option>
+              <option value="Merriweather">Merriweather (Tegas & Akademik)</option>
+              <option value="Georgia">Georgia (Standar Universal)</option>
+            </select>
+          </div>
+
+          <div class="space-y-3.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-600 dark:text-slate-300">Ukuran Huruf</span>
+                <strong id="val-font-size" class="text-indigo-600 dark:text-indigo-400">11 pt</strong>
+              </div>
+              <input id="range-font-size" type="range" min="9.5" max="12" step="0.5" value="11" class="w-full accent-indigo-600" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-600 dark:text-slate-300">Spasi Baris (Line Height)</span>
+                <strong id="val-line-height" class="text-indigo-600 dark:text-indigo-400">1.45</strong>
+              </div>
+              <input id="range-line-height" type="range" min="1.2" max="1.7" step="0.05" value="1.45" class="w-full accent-indigo-600" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-600 dark:text-slate-300">Indentasi Awal Paragraf</span>
+                <strong id="val-indent" class="text-indigo-600 dark:text-indigo-400">6 mm</strong>
+              </div>
+              <input id="range-indent" type="range" min="0" max="12" step="1" value="6" class="w-full accent-indigo-600" />
+            </div>
+
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Rata Kanan-Kiri (Justify)</span>
+              <input id="toggle-justify" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+          </div>
+
+          <!-- Pengaturan Drop Cap -->
+          <div class="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Fitur Drop Cap Awal Bab</h3>
+              <input id="toggle-dropcap" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded cursor-pointer" />
+            </div>
+
+            <div id="dropcap-style-group" class="grid grid-cols-3 gap-2">
+              <button data-dc="classic" class="dc-style-btn p-2 rounded-xl border-2 border-slate-900 dark:border-indigo-500 bg-slate-50 dark:bg-slate-800 text-center transition">
+                <div class="text-lg font-serif font-bold text-slate-800 dark:text-white leading-none mb-1">A</div>
+                <div class="text-[10px] font-semibold text-slate-700 dark:text-slate-200">Klasik 3 Baris</div>
+              </button>
+              <button data-dc="boxed" class="dc-style-btn p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-center hover:border-slate-400 transition">
+                <div class="inline-block px-1.5 py-0.5 text-base font-serif font-bold bg-slate-200 dark:bg-slate-700 border border-slate-400 text-slate-800 dark:text-white leading-none mb-1">A</div>
+                <div class="text-[10px] font-medium text-slate-600 dark:text-slate-300">Kotak Abu</div>
+              </button>
+              <button data-dc="accent" class="dc-style-btn p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-center hover:border-slate-400 transition">
+                <div class="inline-block pl-1.5 text-lg font-serif font-bold border-l-4 border-b border-slate-700 dark:border-slate-300 text-slate-800 dark:text-white leading-none mb-1">A</div>
+                <div class="text-[10px] font-medium text-slate-600 dark:text-slate-300">Aksen Garis</div>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: ESTETIKA & BAB -->
+        <section id="panel-hiasan" class="tab-panel hidden space-y-5">
+          <!-- 4 Preset Pembuka Bab -->
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Desain Pembuka Bab</h3>
+            <div class="grid grid-cols-2 gap-2.5">
+              <button data-style="modern-block" class="chapter-style-btn text-left p-2.5 rounded-xl border-2 border-slate-900 dark:border-indigo-500 bg-slate-50 dark:bg-slate-800/80 transition">
+                <div class="h-12 rounded-lg bg-white border border-slate-200 p-2 flex flex-col justify-center mb-2">
+                  <div class="bg-slate-100 border-y-2 border-slate-500 py-1 px-1.5">
+                    <div class="w-6 h-1 bg-slate-400 mb-1"></div>
+                    <div class="w-16 h-1.5 bg-slate-800"></div>
+                  </div>
+                </div>
+                <div class="text-[11px] font-bold text-slate-800 dark:text-white">Blok Abu-abu</div>
+              </button>
+
+              <button data-style="vertical-accent" class="chapter-style-btn text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="h-12 rounded-lg bg-white border border-slate-200 p-2 flex items-center mb-2">
+                  <div class="border-l-4 border-slate-700 pl-2">
+                    <div class="w-7 h-1 bg-slate-400 mb-1"></div>
+                    <div class="w-14 h-1.5 bg-slate-800"></div>
+                  </div>
+                </div>
+                <div class="text-[11px] font-bold text-slate-800 dark:text-white">Aksen Vertikal</div>
+              </button>
+
+              <button data-style="classic-double" class="chapter-style-btn text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="h-12 rounded-lg bg-white border border-slate-200 p-2 flex flex-col items-center justify-center mb-2">
+                  <div class="w-7 h-1 bg-slate-400 mb-1"></div>
+                  <div class="w-12 border-t border-b-2 border-slate-600 h-1 mb-1"></div>
+                  <div class="w-16 h-1.5 bg-slate-800"></div>
+                </div>
+                <div class="text-[11px] font-bold text-slate-800 dark:text-white">Klasik Ganda</div>
+              </button>
+
+              <button data-style="minimal-watermark" class="chapter-style-btn text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-400 transition">
+                <div class="h-12 rounded-lg bg-white border border-slate-200 p-2 relative overflow-hidden flex items-end mb-2">
+                  <span class="text-2xl font-bold text-slate-200 absolute top-0 left-2 leading-none">01</span>
+                  <div class="w-16 h-1.5 bg-slate-800 relative z-10"></div>
+                </div>
+                <div class="text-[11px] font-bold text-slate-800 dark:text-white">Watermark</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Gaya Tabel Cetak -->
+          <div class="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Gaya Tabel Cetak</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-tstyle="academic" class="table-style-btn py-1.5 px-2 rounded-lg text-xs font-semibold border-2 border-slate-900 dark:border-indigo-500 bg-slate-100 dark:bg-slate-800">Akademik (Horizontal)</button>
+              <button data-tstyle="grid" class="table-style-btn py-1.5 px-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700">Grid Klasik</button>
+            </div>
+          </div>
+
+          <!-- Running Header & Garis -->
+          <div class="space-y-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Running Header & Garis</h3>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Tampilkan Running Header</span>
+              <input id="toggle-header" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Garis Tipis Pemisah Header</span>
+              <input id="toggle-header-line" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Sembunyikan di Halaman Awal Bab</span>
+              <input id="toggle-hide-first-header" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+          </div>
+
+          <!-- Penomoran Halaman -->
+          <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Penomoran Halaman</h3>
+            <label class="flex items-center justify-between gap-2 text-xs cursor-pointer py-1">
+              <span class="text-slate-700 dark:text-slate-300">Romawi (i, ii) Front Matter → Reset 1</span>
+              <input id="toggle-roman" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Gaya Nomor Halaman</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button data-pnum="plain" class="pnum-style-btn py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700">12</button>
+                <button data-pnum="dash" class="pnum-style-btn py-1.5 rounded-lg text-xs font-semibold border-2 border-slate-900 dark:border-indigo-500 bg-slate-100 dark:bg-slate-800">— 12 —</button>
+                <button data-pnum="badge" class="pnum-style-btn py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700">[ 12 ]</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Posisi Nomor Halaman</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button data-ppos="center" class="pnum-pos-btn py-1.5 rounded-lg text-xs font-semibold border-2 border-slate-900 dark:border-indigo-500 bg-slate-100 dark:bg-slate-800">Bawah Tengah</button>
+                <button data-ppos="outer" class="pnum-pos-btn py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700">Sudut Luar</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+
+    <!-- ==================== AREA PREVIEW KANAN ==================== -->
+    <main class="flex-1 flex flex-col relative overflow-hidden bg-slate-200/75 dark:bg-slate-950">
+
+      <!-- Toolbar Preview -->
+      <div class="no-print px-4 py-2.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 z-10 shrink-0">
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+          <button id="btn-view-single" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition">
+            <i data-lucide="file" class="w-3.5 h-3.5"></i>
+            <span>Tunggal</span>
+          </button>
+          <button id="btn-view-spread" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm flex items-center gap-1.5 transition">
+            <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+            <span>Book Spread</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <i data-lucide="navigation" class="w-3.5 h-3.5 text-slate-400 hidden sm:block"></i>
+          <select id="jump-to-section" class="px-2.5 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 max-w-[200px] truncate focus:outline-none">
+            <option value="title-page">Lompat ke Bagian...</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs">
+          <i data-lucide="zoom-out" class="w-3.5 h-3.5 text-slate-400"></i>
+          <input id="range-zoom" type="range" min="45" max="115" value="72" class="w-24 sm:w-28 accent-indigo-600" />
+          <i data-lucide="zoom-in" class="w-3.5 h-3.5 text-slate-400"></i>
+          <span id="val-zoom" class="font-semibold text-slate-600 dark:text-slate-300 w-9 text-right">72%</span>
+        </div>
+      </div>
+
+      <!-- Canvas Scrollable -->
+      <div id="preview-scroll" class="flex-1 overflow-auto p-6 sm:p-10">
+        <div id="preview-container" class="flex flex-col items-center gap-10 origin-top transition-transform duration-150"></div>
+      </div>
+
+    </main>
+  </div>
+
+  <div id="measure-sandbox"></div>
+  <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       KONSTANTA & PRESET
+       ========================================================================= */
+    const CM_TO_PX = 37.7952755906;
+    const MM_TO_PX = 3.77952755906;
+    const CM_TO_TWIPS = 566.929133858;
+    const MM_TO_TWIPS = 56.6929133858;
+
+    const SIZE_PRESETS = {
+      unesco: { name: 'UNESCO', widthCm: 15.5, heightCm: 23.0 },
+      a5:     { name: 'A5',     widthCm: 14.8, heightCm: 21.0 },
+      b5:     { name: 'B5',     widthCm: 17.6, heightCm: 25.0 },
+      novel:  { name: 'Novel',  widthCm: 14.0, heightCm: 20.0 }
+    };
+
+    const FONT_MAP = {
+      'EB Garamond':  '"EB Garamond", Georgia, serif',
+      'Lora':         '"Lora", Georgia, serif',
+      'Crimson Pro':  '"Crimson Pro", Georgia, serif',
+      'Merriweather': '"Merriweather", Georgia, serif',
+      'Georgia':      'Georgia, serif'
+    };
+
+    const SAMPLE_SVG_DATA_URI = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="520" height="200" viewBox="0 0 520 200">
+        <rect width="520" height="200" fill="#f8fafc" rx="6"/>
+        <rect x="35" y="25" width="215" height="150" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+        <rect x="270" y="25" width="215" height="150" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+        <rect x="250" y="25" width="20" height="150" fill="#e2e8f0"/>
+        <rect x="55" y="45" width="160" height="110" fill="#f1f5f9" stroke="#64748b" stroke-dasharray="4 3"/>
+        <rect x="305" y="45" width="160" height="110" fill="#f1f5f9" stroke="#64748b" stroke-dasharray="4 3"/>
+        <text x="135" y="104" font-family="Georgia, serif" font-size="13" fill="#334155" text-anchor="middle">Halaman Genap (Kiri)</text>
+        <text x="385" y="104" font-family="Georgia, serif" font-size="13" fill="#334155" text-anchor="middle">Halaman Ganjil (Kanan)</text>
+        <text x="260" y="190" font-family="sans-serif" font-size="11" font-weight="bold" fill="#475569" text-anchor="middle">Area Jilid (Gutter / Mirror Margins)</text>
+      </svg>
+    `);
+
+    /* =========================================================================
+       STATE APLIKASI
+       ========================================================================= */
+    const state = {
+      meta: {
+        title: 'Arsitektur Halaman & Tipografi Ilmiah',
+        subtitle: 'Panduan Otomatisasi Tata Letak Buku, Tabel, Gambar & Rumus Matematika',
+        author: 'Raka Pratama & Tim Redaksi'
+      },
+      sanitizer: {
+        cleanSpaces: true,
+        smartQuotes: true,
+        autoToc: true
+      },
+      page: {
+        preset: 'unesco',
+        widthCm: 15.5,
+        heightCm: 23.0,
+        mirrorMargins: true,
+        marginInner: 22,
+        marginOuter: 18,
+        marginTop: 22,
+        marginBottom: 22,
+        chapterOnOdd: true
+      },
+      typo: {
+        fontName: 'EB Garamond',
+        fontSize: 11,
+        lineHeight: 1.45,
+        indentMm: 6,
+        justify: true,
+        dropCap: true,
+        dropCapStyle: 'classic' // classic | boxed | accent
+      },
+      style: {
+        chapterStyle: 'modern-block',
+        tableStyle: 'academic', // academic | grid
+        showHeader: true,
+        headerLine: true,
+        hideFirstPageHeader: true,
+        romanFrontMatter: true,
+        pageNumStyle: 'dash',
+        pageNumPos: 'center'
+      },
+      preview: {
+        viewMode: 'spread',
+        zoom: 72
+      },
+      rawSections: [],
+      renderedPages: []
+    };
+
+    /* =========================================================================
+       NASKAH CONTOH BAWAAN (DENGAN GAMBAR, TABEL & RUMUS KATEX)
+       ========================================================================= */
+    function getSampleManuscript() {
+      return [
+        {
+          id: 'sec-front-1',
+          sectionType: 'front',
+          chapterNum: null,
+          title: 'Kata Pengantar',
+          blocks: [
+            { type: 'p', text: 'Menyusun buku yang enak dibaca sekaligus presisi secara teknis memerlukan perpaduan antara seni tipografi dan ketelitian struktur. Mulai dari margin jilid (gutter), konsistensi tabel, kejelasan gambar ilustrasi, hingga ketajaman rumus matematika seperti $E = mc^2$.' },
+            { type: 'blockquote', text: '"Tipografi yang baik ibarat gelas kristal yang jernih: ia tidak menarik perhatian pada dirinya sendiri, melainkan membiarkan gagasan penulis mengalir utuh ke benak pembaca."' },
+            { type: 'p', text: 'Naskah contoh ini sudah dilengkapi tabel standar penerbitan, ilustrasi proporsi halaman, serta persamaan matematika LaTeX agar Anda dapat langsung menguji seluruh fitur TataBuku Studio—baik di pratinjau maupun saat diekspor ke PDF dan Word.' }
+          ]
+        },
+        {
+          id: 'sec-chap-1',
+          sectionType: 'chapter',
+          chapterNum: 'BAB 1',
+          title: 'Proporsi Halaman, Ilustrasi, dan Tabel Cetak',
+          blocks: [
+            { type: 'p', text: 'Ketika seseorang membuka sebuah buku fisik untuk pertama kalinya, hal pertama yang dirasakan bukanlah isi kalimatnya, melainkan keseimbangan ruang putih di sekitar teks. Dengan fitur Drop Cap di awal paragraf ini, transisi visual pembaca menuju isi bab menjadi jauh lebih berwibawa.' },
+            { type: 'p', text: 'Dalam standar percetakan profesional, margin bagian dalam (gutter) selalu dibuat lebih lebar dibandingkan margin luar agar teks tidak terlipat ke dalam punggung jilid. Gambar 1.1 memperlihatkan bagaimana margin cermin bekerja pada bukaan dua halaman (book spread).' },
+            {
+              type: 'image',
+              src: SAMPLE_SVG_DATA_URI,
+              caption: 'Gambar 1.1 — Ilustrasi proporsi Mirror Margins pada halaman genap dan ganjil.'
+            },
+            { type: 'h2', text: 'Standar Ukuran Buku Percetakan' },
+            { type: 'p', text: 'Tabel 1.1 merangkum empat ukuran buku cetak yang paling populer digunakan oleh penerbit di Indonesia, lengkap dengan rekomendasi margin dalamnya.' },
+            {
+              type: 'table',
+              rows: [
+                ['Format Buku', 'Dimensi (cm)', 'Margin Jilid', 'Peruntukan Umum'],
+                ['UNESCO', '15,5 × 23,0', '22 mm', 'Buku nonfiksi, referensi & ajar'],
+                ['Standar A5', '14,8 × 21,0', '20 mm', 'Buku populer, biografi & modul'],
+                ['Akademik B5', '17,6 × 25,0', '24 mm', 'Buku teks, sains & prosiding'],
+                ['Novel', '14,0 × 20,0', '18 mm', 'Fiksi, kumpulan cerpen & esai']
+              ]
+            },
+            { type: 'p', text: 'Anda dapat mengganti gaya tabel di atas antara mode Akademik (garis horizontal bersih) dan Grid Klasik melalui tab Estetika di sebelah kiri.' }
+          ]
+        },
+        {
+          id: 'sec-chap-2',
+          sectionType: 'chapter',
+          chapterNum: 'BAB 2',
+          title: 'Tipografi Ilmiah dan Persamaan Matematika',
+          blocks: [
+            { type: 'p', text: 'Salah satu kendala terbesar saat menata buku sains, teknik, atau ekonomi adalah menjaga agar rumus matematika tetap tajam dan proporsional. TataBuku Studio mendukung sintaks LaTeX baik di dalam kalimat (inline) seperti $E = mc^2$ atau $\\alpha + \\beta = \\gamma$, maupun dalam bentuk persamaan blok terpusat.' },
+            { type: 'h2', text: 'Contoh Persamaan Blok (Display Math)' },
+            { type: 'p', text: 'Untuk distribusi normal standar yang sering digunakan dalam analisis statistik, fungsi kepadatan probabilitasnya dinyatakan sebagai berikut:' },
+            {
+              type: 'math',
+              text: 'f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}} e^{-\\frac{1}{2}\\left(\\frac{x - \\mu}{\\sigma}\\right)^2}'
+            },
+            { type: 'p', text: 'Sementara itu, hubungan fundamental antara integral tentu dan antiturunan dalam kalkulus dapat dituliskan dengan rapi:' },
+            {
+              type: 'math',
+              text: '\\int_{a}^{b} f(x)\\,dx = F(b) - F(a)'
+            },
+            { type: 'divider', text: '• • •' },
+            { type: 'p', text: 'Silakan coba unggah file .docx milik Anda sendiri melalui panel Naskah di sebelah kiri. Seluruh gambar, tabel, dan rumus akan otomatis terdeteksi dan ditata siap cetak.' }
+          ]
+        }
+      ];
+    }
+
+    /* =========================================================================
+       UTILITAS TEKS, ROMAWI & KATEX
+       ========================================================================= */
+    function toRoman(num) {
+      if (num <= 0) return '';
+      const map = [
+        [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'],
+        [100, 'c'],  [90, 'xc'],  [50, 'l'],  [40, 'xl'],
+        [10, 'x'],   [9, 'ix'],   [5, 'v'],   [4, 'iv'], [1, 'i']
+      ];
+      let res = '';
+      for (const [val, sym] of map) {
+        while (num >= val) { res += sym; num -= val; }
+      }
+      return res;
+    }
+
+    function sanitizeText(text) {
+      if (!text) return '';
+      let out = text;
+      if (state.sanitizer.cleanSpaces) {
+        out = out.replace(/\u00A0/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+      }
+      if (state.sanitizer.smartQuotes) {
+        out = out
+          .replace(/(^|[\s(\[{])"/g, '$1“')
+          .replace(/"/g, '”')
+          .replace(/(^|[\s(\[{])'/g, '$1‘')
+          .replace(/'/g, '’');
+      }
+      return out;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Render teks yang mungkin mengandung rumus LaTeX inline ($...$) atau block ($$...$$)
+    function renderTextWithMath(rawText) {
+      const clean = sanitizeText(rawText);
+      const regex = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+      let lastIdx = 0;
+      let html = '';
+      let match;
+
+      while ((match = regex.exec(clean)) !== null) {
+        if (match.index > lastIdx) {
+          html += escapeHtml(clean.slice(lastIdx, match.index));
+        }
+        const isDisplay = match[1] !== undefined;
+        const expr = (isDisplay ? match[1] : match[2]).trim();
+        if (typeof katex !== 'undefined') {
+          try {
+            html += katex.renderToString(expr, { displayMode: isDisplay, throwOnError: false });
+          } catch {
+            html += escapeHtml(match[0]);
+          }
+        } else {
+          html += `<code>${escapeHtml(expr)}</code>`;
+        }
+        lastIdx = regex.lastIndex;
+      }
+
+      if (lastIdx < clean.length) {
+        html += escapeHtml(clean.slice(lastIdx));
+      }
+      return html;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    /* =========================================================================
+       SMART PARSER .DOCX (TEKS, GAMBAR BASE64, TABEL & RUMUS)
+       ========================================================================= */
+    async function handleDocxUpload(file) {
+      if (!file || !file.name.toLowerCase().endsWith('.docx')) {
+        showToast('Mohon unggah file berformat .docx', 'error');
+        return;
+      }
+
+      try {
+        showToast(`Memproses "${file.name}"...`, 'info');
+        const arrayBuffer = await file.arrayBuffer();
+
+        // Ekstrak gambar menjadi Base64 Data URI via Mammoth
+        const result = await mammoth.convertToHtml(
+          { arrayBuffer },
+          {
+            convertImage: mammoth.images.imgElement((image) => {
+              return image.read('base64').then((imageBuffer) => ({
+                src: `data:${image.contentType};base64,${imageBuffer}`
+              }));
+            })
+          }
+        );
+
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(result.value, 'text/html');
+        const nodes = Array.from(doc.body.children);
+
+        const sections = [];
+        let currentSection = null;
+        let chapterCounter = 0;
+        let imgCounter = 0;
+
+        const frontRegex = /^(kata\s+pengantar|prakata|pengantar|ucapan\s+terima\s+kasih|sekilas\s+buku)$/i;
+        const backRegex = /^(daftar\s+pustaka|referensi|glosarium|tentang\s+penulis|profil\s+penulis|indeks|lampiran)$/i;
+        const chapterRegex = /^(bab|bagian|chapter)\s+([ivxlcdm]+|\d+|[a-z]+)\s*[:.\-–—]?\s*(.*)$/i;
+
+        function ensureSection() {
+          if (!currentSection) {
+            chapterCounter++;
+            currentSection = {
+              id: 'sec-' + Date.now() + '-' + sections.length,
+              sectionType: 'chapter',
+              chapterNum: `BAB ${chapterCounter}`,
+              title: 'Bagian Pertama',
+              blocks: []
+            };
+            sections.push(currentSection);
+          }
+        }
+
+        for (const node of nodes) {
+          const tag = node.tagName.toLowerCase();
+
+          // 1. Deteksi Tabel HTML
+          if (tag === 'table') {
+            ensureSection();
+            const rows = Array.from(node.querySelectorAll('tr')).map(tr =>
+              Array.from(tr.querySelectorAll('th, td')).map(cell => (cell.textContent || '').trim())
+            ).filter(r => r.length > 0);
+            if (rows.length > 0) {
+              currentSection.blocks.push({ type: 'table', rows });
+            }
+            continue;
+          }
+
+          // 2. Deteksi Gambar di dalam node
+          const imgs = node.querySelectorAll('img');
+          if (imgs.length > 0) {
+            ensureSection();
+            imgs.forEach(img => {
+              imgCounter++;
+              currentSection.blocks.push({
+                type: 'image',
+                src: img.getAttribute('src'),
+                caption: img.getAttribute('alt') || `Gambar ${imgCounter}`
+              });
+            });
+            const leftoverText = (node.textContent || '').trim();
+            if (!leftoverText) continue;
+          }
+
+          const rawText = (node.textContent || '').trim();
+          if (!rawText) continue;
+
+          // 3. Deteksi Rumus Blok $$...$$
+          const blockMathMatch = rawText.match(/^\$\$([\s\S]+?)\$\$$/);
+          if (blockMathMatch) {
+            ensureSection();
+            currentSection.blocks.push({ type: 'math', text: blockMathMatch[1].trim() });
+            continue;
+          }
+
+          // 4. Pemisah Sub-bagian
+          if (/^([*•\-–—]\s*){3,}$/.test(rawText)) {
+            ensureSection();
+            currentSection.blocks.push({ type: 'divider', text: '• • •' });
+            continue;
+          }
+
+          const chapMatch = rawText.match(chapterRegex);
+
+          if (frontRegex.test(rawText)) {
+            currentSection = {
+              id: 'sec-' + Date.now() + '-' + sections.length,
+              sectionType: 'front',
+              chapterNum: null,
+              title: rawText,
+              blocks: []
+            };
+            sections.push(currentSection);
+            continue;
+          }
+
+          if (backRegex.test(rawText)) {
+            currentSection = {
+              id: 'sec-' + Date.now() + '-' + sections.length,
+              sectionType: 'back',
+              chapterNum: null,
+              title: rawText,
+              blocks: []
+            };
+            sections.push(currentSection);
+            continue;
+          }
+
+          if (chapMatch || tag === 'h1') {
+            chapterCounter++;
+            const cNum = chapMatch ? `${chapMatch[1].toUpperCase()} ${chapMatch[2].toUpperCase()}` : `BAB ${chapterCounter}`;
+            const cTitle = chapMatch ? (chapMatch[3] || cNum) : rawText;
+            currentSection = {
+              id: 'sec-' + Date.now() + '-' + sections.length,
+              sectionType: 'chapter',
+              chapterNum: cNum,
+              title: cTitle,
+              blocks: []
+            };
+            sections.push(currentSection);
+            continue;
+          }
+
+          ensureSection();
+
+          if (tag === 'h2') {
+            currentSection.blocks.push({ type: 'h2', text: rawText });
+          } else if (tag === 'h3') {
+            currentSection.blocks.push({ type: 'h3', text: rawText });
+          } else if (tag === 'blockquote') {
+            currentSection.blocks.push({ type: 'blockquote', text: rawText });
+          } else if (tag === 'ul' || tag === 'ol') {
+            Array.from(node.querySelectorAll('li')).forEach(li => {
+              const liText = (li.textContent || '').trim();
+              if (liText) currentSection.blocks.push({ type: 'p', text: '• ' + liText });
+            });
+          } else {
+            currentSection.blocks.push({ type: 'p', text: rawText });
+          }
+        }
+
+        if (sections.length === 0) {
+          showToast('Naskah kosong atau tidak memiliki teks yang dapat dibaca.', 'error');
+          return;
+        }
+
+        state.rawSections = sections;
+        const cleanFileName = file.name.replace(/\.docx$/i, '').replace(/[_-]+/g, ' ');
+        state.meta.title = cleanFileName;
+        document.getElementById('input-title').value = state.meta.title;
+
+        const fnLabel = document.getElementById('upload-filename');
+        fnLabel.textContent = `Terunggah: ${file.name}`;
+        fnLabel.classList.remove('hidden');
+
+        renderStructureInspector();
+        rebuildBook();
+        showToast(`Berhasil mengimpor ${sections.length} bagian naskah!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal membaca file .docx. Pastikan file tidak terproteksi.', 'error');
+      }
+    }
+
+    /* =========================================================================
+       INSPEKTOR STRUKTUR
+       ========================================================================= */
+    function renderStructureInspector() {
+      const list = document.getElementById('structure-list');
+      list.innerHTML = '';
+
+      state.rawSections.forEach((sec, idx) => {
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs';
+
+        const badgeColor = sec.sectionType === 'front'
+          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+          : sec.sectionType === 'back'
+          ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
+          : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300';
+
+        item.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(sec.title)}</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">${sec.chapterNum ? escapeHtml(sec.chapterNum) + ' · ' : ''}${sec.blocks.length} elemen</div>
+          </div>
+          <select data-sec-idx="${idx}" class="sec-type-select text-[10px] font-semibold px-2 py-1 rounded-lg border-0 cursor-pointer focus:outline-none ${badgeColor}">
+            <option value="front" ${sec.sectionType === 'front' ? 'selected' : ''}>Front Matter</option>
+            <option value="chapter" ${sec.sectionType === 'chapter' ? 'selected' : ''}>Bab Utama</option>
+            <option value="back" ${sec.sectionType === 'back' ? 'selected' : ''}>Back Matter</option>
+          </select>
+        `;
+        list.appendChild(item);
+      });
+
+      list.querySelectorAll('.sec-type-select').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const idx = Number(e.target.dataset.secIdx);
+          const newType = e.target.value;
+          state.rawSections[idx].sectionType = newType;
+          if (newType === 'chapter' && !state.rawSections[idx].chapterNum) {
+            state.rawSections[idx].chapterNum = `BAB ${idx + 1}`;
+          }
+          renderStructureInspector();
+          rebuildBook();
+        });
+      });
+    }
+
+    /* =========================================================================
+       RENDER HTML PEMBUKA BAB & BLOK KONTEN
+       ========================================================================= */
+    function buildChapterOpenerHTML(sec, chapterIndex) {
+      const style = state.style.chapterStyle;
+      const numLabel = sec.sectionType === 'chapter'
+        ? (sec.chapterNum || `BAB ${chapterIndex}`)
+        : (sec.sectionType === 'front' ? 'BAGIAN AWAL' : 'BAGIAN AKHIR');
+      const titleText = escapeHtml(sanitizeText(sec.title));
+      const numDigit = String(chapterIndex).padStart(2, '0');
+
+      if (style === 'modern-block') {
+        return `
+          <div style="background-color: var(--accent-bg); border-top: 2px solid var(--accent-dark); border-bottom: 1px solid var(--accent-border); padding: 15px 18px; margin-bottom: 20px;">
+            <div style="font-size: 0.72em; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-border); font-weight: 700; margin-bottom: 5px;">${escapeHtml(numLabel)}</div>
+            <div style="font-size: 1.52em; font-weight: 700; line-height: 1.25; color: #0f172a;">${titleText}</div>
+          </div>
+        `;
+      }
+      if (style === 'vertical-accent') {
+        return `
+          <div style="border-left: 5px solid var(--accent-dark); padding-left: 15px; margin-top: 6px; margin-bottom: 22px;">
+            <div style="font-size: 0.75em; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent-border); font-weight: 700; margin-bottom: 4px;">${escapeHtml(numLabel)}</div>
+            <div style="font-size: 1.55em; font-weight: 700; line-height: 1.22; color: #0f172a;">${titleText}</div>
+          </div>
+        `;
+      }
+      if (style === 'classic-double') {
+        return `
+          <div style="text-align: center; margin-top: 8px; margin-bottom: 24px;">
+            <div style="font-size: 0.78em; letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent-border); font-weight: 600;">${escapeHtml(numLabel)}</div>
+            <div style="width: 72px; margin: 9px auto 11px auto; border-top: 1px solid var(--accent-border); border-bottom: 2.5px solid var(--accent-dark); height: 5px;"></div>
+            <div style="font-size: 1.52em; font-weight: 700; line-height: 1.25; color: #0f172a;">${titleText}</div>
+          </div>
+        `;
+      }
+      return `
+        <div style="position: relative; padding-top: 24px; margin-bottom: 22px; border-bottom: 1px solid var(--accent-muted); padding-bottom: 10px;">
+          <div style="position: absolute; top: -8px; left: 0; font-size: 4em; font-weight: 700; line-height: 1; color: var(--accent-watermark); z-index: 0; user-select: none;">${sec.sectionType === 'chapter' ? numDigit : '§'}</div>
+          <div style="position: relative; z-index: 1;">
+            <div style="font-size: 0.72em; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent-border); font-weight: 700; margin-bottom: 3px;">${escapeHtml(numLabel)}</div>
+            <div style="font-size: 1.52em; font-weight: 700; line-height: 1.22; color: #0f172a;">${titleText}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildBlockHTML(block, isFirstParagraphAfterHeading) {
+      if (block.type === 'h2') {
+        return `<h2 style="font-size: 1.14em; font-weight: 700; color: #0f172a; margin-top: 13px; margin-bottom: 5px; line-height: 1.3;">${renderTextWithMath(block.text)}</h2>`;
+      }
+      if (block.type === 'h3') {
+        return `<h3 style="font-size: 1.02em; font-weight: 600; color: #334155; margin-top: 10px; margin-bottom: 4px; line-height: 1.3;">${renderTextWithMath(block.text)}</h3>`;
+      }
+      if (block.type === 'blockquote') {
+        return `<div class="book-blockquote">${renderTextWithMath(block.text)}</div>`;
+      }
+      if (block.type === 'divider') {
+        return `<div class="book-divider">${escapeHtml(block.text)}</div>`;
+      }
+      if (block.type === 'image') {
+        return `
+          <figure class="book-figure">
+            <img src="${block.src}" alt="${escapeHtml(block.caption || 'Ilustrasi')}" />
+            ${block.caption ? `<figcaption class="book-figcaption">${escapeHtml(sanitizeText(block.caption))}</figcaption>` : ''}
+          </figure>
+        `;
+      }
+      if (block.type === 'table') {
+        const cls = state.style.tableStyle === 'grid' ? 'style-grid' : 'style-academic';
+        const thead = block.rows.length > 0
+          ? `<thead><tr>${block.rows[0].map(c => `<th>${renderTextWithMath(c)}</th>`).join('')}</tr></thead>`
+          : '';
+        const tbody = block.rows.length > 1
+          ? `<tbody>${block.rows.slice(1).map(r => `<tr>${r.map(c => `<td>${renderTextWithMath(c)}</td>`).join('')}</tr>`).join('')}</tbody>`
+          : '';
+        return `<table class="book-table ${cls}">${thead}${tbody}</table>`;
+      }
+      if (block.type === 'math') {
+        let rendered = escapeHtml(block.text);
+        if (typeof katex !== 'undefined') {
+          try {
+            rendered = katex.renderToString(block.text, { displayMode: true, throwOnError: false });
+          } catch {}
+        }
+        return `<div class="book-math-block">${rendered}</div>`;
+      }
+
+      // Paragraf Biasa + Drop Cap
+      const indent = isFirstParagraphAfterHeading ? 0 : state.typo.indentMm;
+      const dropCapClass = (isFirstParagraphAfterHeading && state.typo.dropCap && block._isChapterFirstPara)
+        ? `dropcap-${state.typo.dropCapStyle}`
+        : '';
+      const align = state.typo.justify ? 'justify' : 'left';
+      return `<p class="${dropCapClass}" style="margin: 0 0 4.5px 0; text-indent: ${indent}mm; text-align: ${align};">${renderTextWithMath(block.text)}</p>`;
+    }
+
+    /* =========================================================================
+       MESIN PAGINASI DOM
+       ========================================================================= */
+    function rebuildBook() {
+      const pageW = state.page.widthCm * CM_TO_PX;
+      const pageH = state.page.heightCm * CM_TO_PX;
+      const mInner = state.page.marginInner * MM_TO_PX;
+      const mOuter = state.page.marginOuter * MM_TO_PX;
+      const mTop = state.page.marginTop * MM_TO_PX;
+      const mBottom = state.page.marginBottom * MM_TO_PX;
+
+      const contentW = Math.max(120, pageW - mInner - mOuter);
+      const contentH = Math.max(160, pageH - mTop - mBottom - 42);
+
+      const sandbox = document.getElementById('measure-sandbox');
+      sandbox.style.width = `${contentW}px`;
+      sandbox.style.fontFamily = FONT_MAP[state.typo.fontName];
+      sandbox.style.fontSize = `${state.typo.fontSize}pt`;
+      sandbox.style.lineHeight = `${state.typo.lineHeight}`;
+
+      const pages = [];
+      let physicalIndex = 1;
+      let frontCounter = 1;
+      let bodyCounter = 1;
+      let inBodyMatter = false;
+
+      function pushPage(pageObj) {
+        const isOdd = physicalIndex % 2 === 1;
+        let displayNum = '';
+        if (pageObj.isBlank || pageObj.isTitlePage) {
+          displayNum = '';
+        } else if (!inBodyMatter && state.style.romanFrontMatter) {
+          displayNum = toRoman(frontCounter++);
+        } else {
+          displayNum = String(bodyCounter++);
+        }
+        pages.push({ physicalIndex, isOdd, displayNum, ...pageObj });
+        physicalIndex++;
+      }
+
+      // 1. Halaman Judul
+      pushPage({
+        isTitlePage: true,
+        sectionId: 'title-page',
+        sectionTitle: state.meta.title,
+        sectionType: 'front',
+        isSectionStart: true,
+        html: `
+          <div style="height: 100%; display: flex; flex-direction: column; justify-content: space-between; text-align: center; padding: 36px 12px;">
+            <div>
+              <div style="width: 48px; height: 2px; background: var(--accent-dark); margin: 0 auto 24px auto;"></div>
+              <div style="font-size: 1.95em; font-weight: 700; line-height: 1.2; color: #0f172a; margin-bottom: 14px;">${escapeHtml(sanitizeText(state.meta.title))}</div>
+              <div style="font-size: 1.02em; font-style: italic; color: #475569; line-height: 1.4;">${escapeHtml(sanitizeText(state.meta.subtitle))}</div>
+            </div>
+            <div style="padding-bottom: 24px;">
+              <div style="width: 32px; height: 1px; background: var(--accent-border); margin: 0 auto 14px auto;"></div>
+              <div style="font-size: 1.02em; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1e293b;">${escapeHtml(sanitizeText(state.meta.author))}</div>
+            </div>
+          </div>
+        `
+      });
+      frontCounter++;
+
+      // 2. Daftar Isi
+      let tocPageRefIndex = -1;
+      if (state.sanitizer.autoToc) {
+        if (state.page.chapterOnOdd && physicalIndex % 2 === 0) {
+          pushPage({ isBlank: true, sectionType: 'front', sectionTitle: '', html: '' });
+          frontCounter++;
+        }
+        tocPageRefIndex = pages.length;
+        pushPage({
+          isTocPage: true,
+          sectionId: 'toc-page',
+          sectionTitle: 'Daftar Isi',
+          sectionType: 'front',
+          isSectionStart: true,
+          html: ''
+        });
+      }
+
+      // 3. Paginasi Seluruh Bagian
+      const tocEntries = [];
+      let chapterCounter = 0;
+
+      for (const sec of state.rawSections) {
+        const isBodySec = sec.sectionType === 'chapter' || sec.sectionType === 'back';
+        if (isBodySec && !inBodyMatter) {
+          if (state.page.chapterOnOdd && physicalIndex % 2 === 0) {
+            pushPage({ isBlank: true, sectionType: 'front', sectionTitle: '', html: '' });
+          }
+          inBodyMatter = true;
+          bodyCounter = 1;
+        } else if (state.page.chapterOnOdd && physicalIndex % 2 === 0) {
+          pushPage({ isBlank: true, sectionType: sec.sectionType, sectionTitle: '', html: '' });
+        }
+
+        if (sec.sectionType === 'chapter') chapterCounter++;
+
+        let currentHtml = buildChapterOpenerHTML(sec, chapterCounter);
+        let isFirstPageOfSection = true;
+        const sectionStartPhysicalIdx = pages.length;
+
+        sandbox.innerHTML = currentHtml;
+        let prevWasHeading = true;
+        let firstParaMarked = false;
+
+        for (const rawBlock of sec.blocks) {
+          const block = { ...rawBlock };
+          if (block.type === 'p' && !firstParaMarked && sec.sectionType === 'chapter') {
+            block._isChapterFirstPara = true;
+            firstParaMarked = true;
+          }
+
+          const blockHtml = buildBlockHTML(block, prevWasHeading);
+          prevWasHeading = (block.type === 'h2' || block.type === 'h3' || block.type === 'divider');
+
+          const testDiv = document.createElement('div');
+          testDiv.innerHTML = blockHtml;
+          sandbox.appendChild(testDiv);
+
+          if (sandbox.scrollHeight <= contentH) {
+            currentHtml += blockHtml;
+          } else {
+            sandbox.removeChild(testDiv);
+
+            pushPage({
+              sectionId: sec.id,
+              sectionTitle: sec.title,
+              sectionType: sec.sectionType,
+              isSectionStart: isFirstPageOfSection,
+              html: currentHtml
+            });
+            isFirstPageOfSection = false;
+
+            currentHtml = blockHtml;
+            sandbox.innerHTML = currentHtml;
+          }
+        }
+
+        pushPage({
+          sectionId: sec.id,
+          sectionTitle: sec.title,
+          sectionType: sec.sectionType,
+          isSectionStart: isFirstPageOfSection,
+          html: currentHtml
+        });
+
+        const startPageObj = pages[sectionStartPhysicalIdx];
+        tocEntries.push({
+          label: sec.sectionType === 'chapter' && sec.chapterNum ? `${sec.chapterNum}: ${sec.title}` : sec.title,
+          pageNum: startPageObj ? startPageObj.displayNum : '',
+          sectionId: sec.id,
+          isChapter: sec.sectionType === 'chapter'
+        });
+      }
+
+      if (tocPageRefIndex !== -1) {
+        const tocRowsHtml = tocEntries.map(entry => `
+          <div class="toc-row" style="${entry.isChapter ? 'font-weight: 600; color: #0f172a;' : 'color: #475569;'}">
+            <span>${escapeHtml(sanitizeText(entry.label))}</span>
+            <span class="toc-dots"></span>
+            <span style="font-variant-numeric: tabular-nums;">${escapeHtml(entry.pageNum)}</span>
+          </div>
+        `).join('');
+
+        pages[tocPageRefIndex].html = `
+          ${buildChapterOpenerHTML({ sectionType: 'front', title: 'Daftar Isi' }, 0)}
+          <div style="margin-top: 8px;">${tocRowsHtml}</div>
+        `;
+      }
+
+      state.renderedPages = pages;
+      updateStats();
+      updateJumpMenu(tocEntries);
+      renderPreviewPages();
+    }
+
+    /* =========================================================================
+       RENDER PREVIEW
+       ========================================================================= */
+    function formatPageNumber(num) {
+      if (!num) return '';
+      if (state.style.pageNumStyle === 'dash') return `— ${num} —`;
+      if (state.style.pageNumStyle === 'badge') {
+        return `<span style="background: var(--accent-bg); border: 1px solid var(--accent-muted); padding: 1px 7px; border-radius: 4px; font-weight: 600; color: var(--accent-dark);">${num}</span>`;
+      }
+      return num;
+    }
+
+    function createPageElement(p) {
+      const pageW = state.page.widthCm * CM_TO_PX;
+      const pageH = state.page.heightCm * CM_TO_PX;
+      const mInner = state.page.marginInner * MM_TO_PX;
+      const mOuter = state.page.marginOuter * MM_TO_PX;
+      const mTop = state.page.marginTop * MM_TO_PX;
+      const mBottom = state.page.marginBottom * MM_TO_PX;
+
+      const padLeft = state.page.mirrorMargins ? (p.isOdd ? mInner : mOuter) : mInner;
+      const padRight = state.page.mirrorMargins ? (p.isOdd ? mOuter : mInner) : mOuter;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'flex flex-col items-center';
+      wrapper.dataset.sectionId = p.sectionId || '';
+
+      const pageEl = document.createElement('div');
+      pageEl.className = `book-page ${p.isOdd ? 'is-odd' : 'is-even'}`;
+      pageEl.style.width = `${pageW}px`;
+      pageEl.style.height = `${pageH}px`;
+      pageEl.style.padding = `${mTop}px ${padRight}px ${mBottom}px ${padLeft}px`;
+      pageEl.style.fontFamily = FONT_MAP[state.typo.fontName];
+      pageEl.style.fontSize = `${state.typo.fontSize}pt`;
+      pageEl.style.lineHeight = `${state.typo.lineHeight}`;
+
+      const hideHeader = p.isBlank || p.isTitlePage || (state.style.hideFirstPageHeader && p.isSectionStart);
+      const showHeaderNow = state.style.showHeader && !hideHeader;
+
+      const headerText = p.isOdd ? sanitizeText(p.sectionTitle) : sanitizeText(state.meta.title);
+      const headerAlign = p.isOdd ? 'right' : 'left';
+      const headerBorder = state.style.headerLine ? 'border-bottom: 0.5pt solid var(--accent-muted); padding-bottom: 4px;' : '';
+
+      const headerHtml = showHeaderNow ? `
+        <div style="position: absolute; top: ${Math.max(10, mTop * 0.45)}px; left: ${padLeft}px; right: ${padRight}px; font-size: 7.5pt; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; text-align: ${headerAlign}; ${headerBorder} white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+          ${escapeHtml(headerText)}
+        </div>
+      ` : '';
+
+      const showFooterNum = !p.isBlank && !p.isTitlePage && !(state.style.hideFirstPageHeader && p.isSectionStart && p.isTocPage);
+      const footerAlign = state.style.pageNumPos === 'center' ? 'center' : (p.isOdd ? 'right' : 'left');
+      const footerHtml = showFooterNum && p.displayNum ? `
+        <div style="position: absolute; bottom: ${Math.max(10, mBottom * 0.42)}px; left: ${padLeft}px; right: ${padRight}px; font-size: 8.5pt; color: #475569; text-align: ${footerAlign};">
+          ${formatPageNumber(p.displayNum)}
+        </div>
+      ` : '';
+
+      pageEl.innerHTML = `
+        ${headerHtml}
+        <div style="height: 100%; overflow: hidden;">${p.html}</div>
+        ${footerHtml}
+      `;
+
+      const label = document.createElement('div');
+      label.className = 'no-print mt-2 text-[11px] font-medium text-slate-500 dark:text-slate-400';
+      const sideText = p.isOdd ? 'Ganjil' : 'Genap';
+      label.textContent = `Hal. ${p.displayNum || '—'} (${sideText})`;
+
+      wrapper.appendChild(pageEl);
+      wrapper.appendChild(label);
+      return wrapper;
+    }
+
+    function renderPreviewPages() {
+      const container = document.getElementById('preview-container');
+      container.innerHTML = '';
+      const pages = state.renderedPages;
+
+      if (state.preview.viewMode === 'single') {
+        pages.forEach(p => container.appendChild(createPageElement(p)));
+      } else {
+        let i = 0;
+        while (i < pages.length) {
+          const row = document.createElement('div');
+          row.className = 'spread-row flex items-start justify-center gap-0';
+          if (i === 0 && pages[0].isOdd) {
+            row.appendChild(createPageElement(pages[0]));
+            i += 1;
+          } else {
+            row.appendChild(createPageElement(pages[i]));
+            if (i + 1 < pages.length) row.appendChild(createPageElement(pages[i + 1]));
+            i += 2;
+          }
+          container.appendChild(row);
+        }
+      }
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const container = document.getElementById('preview-container');
+      container.style.transform = `scale(${state.preview.zoom / 100})`;
+      document.getElementById('val-zoom').textContent = `${state.preview.zoom}%`;
+    }
+
+    function updateStats() {
+      let words = 0, imgs = 0, tables = 0, maths = 0;
+      state.rawSections.forEach(sec => {
+        words += (sec.title || '').split(/\s+/).filter(Boolean).length;
+        sec.blocks.forEach(b => {
+          if (b.type === 'image') imgs++;
+          else if (b.type === 'table') tables++;
+          else if (b.type === 'math') maths++;
+          else if (b.text) {
+            words += b.text.split(/\s+/).filter(Boolean).length;
+            const inlineMatches = b.text.match(/\$[^$\n]+?\$/g);
+            if (inlineMatches) maths += inlineMatches.length;
+          }
+        });
+      });
+
+      document.getElementById('stat-chapters').textContent = state.rawSections.length;
+      document.getElementById('stat-words').textContent = words.toLocaleString('id-ID');
+      document.getElementById('stat-pages').textContent = state.renderedPages.length;
+
+      document.getElementById('detect-chapters').textContent = state.rawSections.length;
+      document.getElementById('detect-images').textContent = imgs;
+      document.getElementById('detect-tables').textContent = tables;
+      document.getElementById('detect-math').textContent = maths;
+    }
+
+    function updateJumpMenu(tocEntries) {
+      const sel = document.getElementById('jump-to-section');
+      sel.innerHTML = '<option value="title-page">Halaman Judul</option>';
+      if (state.sanitizer.autoToc) sel.innerHTML += '<option value="toc-page">Daftar Isi</option>';
+      tocEntries.forEach(e => {
+        const opt = document.createElement('option');
+        opt.value = e.sectionId;
+        opt.textContent = `${e.label} (Hal. ${e.pageNum})`;
+        sel.appendChild(opt);
+      });
+    }
+
+    /* =========================================================================
+       EKSPOR PDF SIAP CETAK
+       ========================================================================= */
+    function exportToPDF() {
+      const styleEl = document.getElementById('dynamic-print-style');
+      styleEl.textContent = `
+        @page {
+          size: ${state.page.widthCm}cm ${state.page.heightCm}cm;
+          margin: 0;
+        }
+        @media print {
+          html, body {
+            background: #ffffff !important;
+            height: auto !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          .no-print { display: none !important; }
+          main, #preview-scroll, #preview-container, .spread-row {
+            display: block !important;
+            overflow: visible !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            transform: none !important;
+            gap: 0 !important;
+            background: transparent !important;
+          }
+          .book-page {
+            box-shadow: none !important;
+            border: none !important;
+            margin: 0 !important;
+            page-break-after: always !important;
+            break-after: page !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .book-page::after { display: none !important; }
+        }
+      `;
+      showToast('Membuka dialog cetak PDF (pilih "Save as PDF" & Margin: None)...', 'info');
+      setTimeout(() => window.print(), 250);
+    }
+
+    /* =========================================================================
+       HELPER KONVERSI GAMBAR DATA URI KE PNG ARRAYBUFFER UNTUK DOCX.JS
+       ========================================================================= */
+    function dataUriToPngBuffer(dataUri) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxW = 500;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          canvas.width = Math.round(img.width * scale) || 400;
+          canvas.height = Math.round(img.height * scale) || 160;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(async (blob) => {
+            if (!blob) return resolve(null);
+            const buf = await blob.arrayBuffer();
+            resolve({ buffer: new Uint8Array(buf), width: canvas.width, height: canvas.height });
+          }, 'image/png');
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUri;
+      });
+    }
+
+    /* =========================================================================
+       EKSPOR WORD (.DOCX) — GAMBAR, TABEL, RUMUS & DROP CAP
+       ========================================================================= */
+    async function exportToDocx() {
+      if (typeof window.docx === 'undefined') {
+        showToast('Library docx.js belum siap. Periksa koneksi internet Anda.', 'error');
+        return;
+      }
+
+      try {
+        showToast('Menyusun file Word (.docx) beserta gambar, tabel & rumus...', 'info');
+        const {
+          Document, Packer, Paragraph, TextRun, Header, Footer,
+          Table, TableRow, TableCell, WidthType, ImageRun,
+          AlignmentType, BorderStyle, ShadingType, PageNumber, NumberFormat
+        } = window.docx;
+
+        const pageWTwips = Math.round(state.page.widthCm * CM_TO_TWIPS);
+        const pageHTwips = Math.round(state.page.heightCm * CM_TO_TWIPS);
+        const mInner = Math.round(state.page.marginInner * MM_TO_TWIPS);
+        const mOuter = Math.round(state.page.marginOuter * MM_TO_TWIPS);
+        const mTop = Math.round(state.page.marginTop * MM_TO_TWIPS);
+        const mBottom = Math.round(state.page.marginBottom * MM_TO_TWIPS);
+        const fontSizeHalfPt = Math.round(state.typo.fontSize * 2);
+        const lineSpacingTwips = Math.round(state.typo.lineHeight * 240);
+        const indentTwips = Math.round(state.typo.indentMm * MM_TO_TWIPS);
+        const alignBody = state.typo.justify ? AlignmentType.JUSTIFIED : AlignmentType.LEFT;
+
+        function makeFooter(isEven) {
+          const align = state.style.pageNumPos === 'center'
+            ? AlignmentType.CENTER
+            : (isEven ? AlignmentType.LEFT : AlignmentType.RIGHT);
+          const runs = [];
+          if (state.style.pageNumStyle === 'dash') {
+            runs.push(new TextRun({ text: '— ', font: state.typo.fontName, size: 18, color: '475569' }));
+            runs.push(new TextRun({ children: [PageNumber.CURRENT], font: state.typo.fontName, size: 18, color: '475569' }));
+            runs.push(new TextRun({ text: ' —', font: state.typo.fontName, size: 18, color: '475569' }));
+          } else if (state.style.pageNumStyle === 'badge') {
+            runs.push(new TextRun({ text: '[ ', font: state.typo.fontName, size: 18, color: '334155' }));
+            runs.push(new TextRun({ children: [PageNumber.CURRENT], bold: true, font: state.typo.fontName, size: 18, color: '334155' }));
+            runs.push(new TextRun({ text: ' ]', font: state.typo.fontName, size: 18, color: '334155' }));
+          } else {
+            runs.push(new TextRun({ children: [PageNumber.CURRENT], font: state.typo.fontName, size: 18, color: '475569' }));
+          }
+          return new Footer({ children: [new Paragraph({ alignment: align, children: runs })] });
+        }
+
+        function makeHeader(text, isEven) {
+          if (!state.style.showHeader) return new Header({ children: [] });
+          return new Header({
+            children: [
+              new Paragraph({
+                alignment: isEven ? AlignmentType.LEFT : AlignmentType.RIGHT,
+                border: state.style.headerLine ? {
+                  bottom: { color: '94A3B8', space: 4, style: BorderStyle.SINGLE, size: 4 }
+                } : undefined,
+                children: [
+                  new TextRun({ text: sanitizeText(text).toUpperCase(), font: state.typo.fontName, size: 15, color: '64748B' })
+                ]
+              })
+            ]
+          });
+        }
+
+        function makeChapterOpenerParagraphs(sec, chapterIndex) {
+          const numLabel = sec.sectionType === 'chapter'
+            ? (sec.chapterNum || `BAB ${chapterIndex}`)
+            : (sec.sectionType === 'front' ? 'BAGIAN AWAL' : 'BAGIAN AKHIR');
+          const titleText = sanitizeText(sec.title);
+          const style = state.style.chapterStyle;
+
+          if (style === 'modern-block') {
+            return [
+              new Paragraph({
+                shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' },
+                border: {
+                  top: { color: '334155', space: 6, style: BorderStyle.SINGLE, size: 12 },
+                  bottom: { color: '64748B', space: 6, style: BorderStyle.SINGLE, size: 6 }
+                },
+                spacing: { before: 120, after: 260 },
+                children: [
+                  new TextRun({ text: numLabel.toUpperCase() + '\n', bold: true, size: 16, color: '64748B', font: state.typo.fontName }),
+                  new TextRun({ text: titleText, bold: true, size: 32, color: '0F172A', font: state.typo.fontName })
+                ]
+              })
+            ];
+          }
+          if (style === 'vertical-accent') {
+            return [
+              new Paragraph({
+                border: { left: { color: '334155', space: 10, style: BorderStyle.SINGLE, size: 24 } },
+                spacing: { before: 120, after: 260 },
+                children: [
+                  new TextRun({ text: numLabel.toUpperCase() + '\n', bold: true, size: 16, color: '64748B', font: state.typo.fontName }),
+                  new TextRun({ text: titleText, bold: true, size: 32, color: '0F172A', font: state.typo.fontName })
+                ]
+              })
+            ];
+          }
+          if (style === 'classic-double') {
+            return [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 120, after: 60 },
+                children: [new TextRun({ text: numLabel.toUpperCase(), bold: true, size: 16, color: '64748B', font: state.typo.fontName })]
+              }),
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                border: { top: { color: '334155', space: 6, style: BorderStyle.DOUBLE, size: 6 } },
+                spacing: { before: 60, after: 260 },
+                children: [new TextRun({ text: titleText, bold: true, size: 32, color: '0F172A', font: state.typo.fontName })]
+              })
+            ];
+          }
+          return [
+            new Paragraph({
+              border: { bottom: { color: '94A3B8', space: 6, style: BorderStyle.SINGLE, size: 6 } },
+              spacing: { before: 120, after: 260 },
+              children: [
+                new TextRun({ text: `${String(chapterIndex).padStart(2, '0')}  `, bold: true, size: 48, color: 'CBD5E1', font: state.typo.fontName }),
+                new TextRun({ text: titleText, bold: true, size: 32, color: '0F172A', font: state.typo.fontName })
+              ]
+            })
+          ];
+        }
+
+        const docSections = [];
+
+        // Section 1: Halaman Judul
+        docSections.push({
+          properties: {
+            page: {
+              size: { width: pageWTwips, height: pageHTwips },
+              margin: { top: mTop, bottom: mBottom, left: mInner, right: mOuter },
+              pageNumbers: { start: 1, formatType: state.style.romanFrontMatter ? NumberFormat.LOWER_ROMAN : NumberFormat.DECIMAL }
+            },
+            titlePage: true
+          },
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 2400, after: 240 },
+              children: [new TextRun({ text: sanitizeText(state.meta.title), bold: true, size: 44, font: state.typo.fontName, color: '0F172A' })]
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 2800 },
+              children: [new TextRun({ text: sanitizeText(state.meta.subtitle), italics: true, size: 24, font: state.typo.fontName, color: '475569' })]
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              children: [new TextRun({ text: sanitizeText(state.meta.author).toUpperCase(), bold: true, size: 22, font: state.typo.fontName, color: '1E293B' })]
+            })
+          ]
+        });
+
+        let chapterIndex = 0;
+        let hasStartedBody = false;
+
+        for (const sec of state.rawSections) {
+          const isBody = sec.sectionType === 'chapter' || sec.sectionType === 'back';
+          let resetToOne = false;
+          if (isBody && !hasStartedBody) {
+            hasStartedBody = true;
+            resetToOne = true;
+          }
+          if (sec.sectionType === 'chapter') chapterIndex++;
+
+          const children = [...makeChapterOpenerParagraphs(sec, chapterIndex)];
+          let prevWasHeading = true;
+          let firstParaDone = false;
+
+          for (const block of sec.blocks) {
+            if (block.type === 'h2') {
+              children.push(new Paragraph({
+                spacing: { before: 220, after: 100 },
+                children: [new TextRun({ text: sanitizeText(block.text), bold: true, size: fontSizeHalfPt + 3, font: state.typo.fontName, color: '0F172A' })]
+              }));
+              prevWasHeading = true;
+            } else if (block.type === 'h3') {
+              children.push(new Paragraph({
+                spacing: { before: 160, after: 80 },
+                children: [new TextRun({ text: sanitizeText(block.text), bold: true, size: fontSizeHalfPt + 1, font: state.typo.fontName, color: '334155' })]
+              }));
+              prevWasHeading = true;
+            } else if (block.type === 'blockquote') {
+              children.push(new Paragraph({
+                shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' },
+                border: { left: { color: '64748B', space: 8, style: BorderStyle.SINGLE, size: 16 } },
+                spacing: { before: 140, after: 140, line: lineSpacingTwips },
+                indent: { left: 240, right: 240 },
+                children: [new TextRun({ text: sanitizeText(block.text), italics: true, size: fontSizeHalfPt, font: state.typo.fontName, color: '334155' })]
+              }));
+              prevWasHeading = false;
+            } else if (block.type === 'divider') {
+              children.push(new Paragraph({
+                alignment: AlignmentType.CENTER,
+                spacing: { before: 180, after: 180 },
+                children: [new TextRun({ text: block.text, size: fontSizeHalfPt, font: state.typo.fontName, color: '94A3B8' })]
+              }));
+              prevWasHeading = true;
+            } else if (block.type === 'math') {
+              children.push(new Paragraph({
+                alignment: AlignmentType.CENTER,
+                shading: { type: ShadingType.CLEAR, fill: 'F8FAFC' },
+                spacing: { before: 140, after: 140 },
+                children: [new TextRun({ text: block.text, italics: true, font: 'Cambria Math', size: fontSizeHalfPt + 1, color: '0F172A' })]
+              }));
+              prevWasHeading = false;
+            } else if (block.type === 'image') {
+              const imgData = await dataUriToPngBuffer(block.src);
+              if (imgData) {
+                const maxDocxW = 380;
+                const scale = imgData.width > maxDocxW ? maxDocxW / imgData.width : 1;
+                children.push(new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  spacing: { before: 160, after: 60 },
+                  children: [
+                    new ImageRun({
+                      data: imgData.buffer,
+                      transformation: {
+                        width: Math.round(imgData.width * scale),
+                        height: Math.round(imgData.height * scale)
+                      }
+                    })
+                  ]
+                }));
+                if (block.caption) {
+                  children.push(new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    spacing: { after: 160 },
+                    children: [new TextRun({ text: sanitizeText(block.caption), italics: true, size: fontSizeHalfPt - 2, font: state.typo.fontName, color: '475569' })]
+                  }));
+                }
+              }
+              prevWasHeading = false;
+            } else if (block.type === 'table') {
+              const isGrid = state.style.tableStyle === 'grid';
+              const tableRows = block.rows.map((row, rIdx) =>
+                new TableRow({
+                  tableHeader: rIdx === 0,
+                  children: row.map(cellText =>
+                    new TableCell({
+                      shading: rIdx === 0 ? { type: ShadingType.CLEAR, fill: 'F1F5F9' } : undefined,
+                      borders: isGrid
+                        ? {
+                            top: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' },
+                            bottom: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' },
+                            left: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' },
+                            right: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' }
+                          }
+                        : {
+                            top: rIdx === 0 ? { style: BorderStyle.SINGLE, size: 12, color: '334155' } : { style: BorderStyle.NONE },
+                            bottom: rIdx === 0 ? { style: BorderStyle.SINGLE, size: 8, color: '64748B' } : { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' },
+                            left: { style: BorderStyle.NONE },
+                            right: { style: BorderStyle.NONE }
+                          },
+                      children: [
+                        new Paragraph({
+                          spacing: { before: 60, after: 60 },
+                          children: [new TextRun({ text: sanitizeText(cellText), bold: rIdx === 0, size: fontSizeHalfPt - 2, font: state.typo.fontName, color: '0F172A' })]
+                        })
+                      ]
+                    })
+                  )
+                })
+              );
+              children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: tableRows }));
+              children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+              prevWasHeading = false;
+            } else {
+              // Paragraf biasa (dengan aksen Drop Cap pada huruf pertama di awal bab)
+              const txt = sanitizeText(block.text);
+              const applyDc = state.typo.dropCap && !firstParaDone && sec.sectionType === 'chapter' && txt.length > 1;
+              if (sec.sectionType === 'chapter') firstParaDone = true;
+
+              const runs = applyDc
+                ? [
+                    new TextRun({
+                      text: txt.charAt(0),
+                      bold: true,
+                      size: fontSizeHalfPt + 16,
+                      font: state.typo.fontName,
+                      color: '334155',
+                      shading: state.typo.dropCapStyle === 'boxed' ? { type: ShadingType.CLEAR, fill: 'F1F5F9' } : undefined
+                    }),
+                    new TextRun({ text: txt.slice(1), size: fontSizeHalfPt, font: state.typo.fontName, color: '111827' })
+                  ]
+                : [new TextRun({ text: txt, size: fontSizeHalfPt, font: state.typo.fontName, color: '111827' })];
+
+              children.push(new Paragraph({
+                alignment: alignBody,
+                spacing: { after: 80, line: lineSpacingTwips },
+                indent: { firstLine: (prevWasHeading || applyDc) ? 0 : indentTwips },
+                children: runs
+              }));
+              prevWasHeading = false;
+            }
+          }
+
+          const pageNumConfig = resetToOne
+            ? { start: 1, formatType: NumberFormat.DECIMAL }
+            : (!hasStartedBody && state.style.romanFrontMatter ? { formatType: NumberFormat.LOWER_ROMAN } : { formatType: NumberFormat.DECIMAL });
+
+          docSections.push({
+            properties: {
+              page: {
+                size: { width: pageWTwips, height: pageHTwips },
+                margin: { top: mTop, bottom: mBottom, left: mInner, right: mOuter },
+                pageNumbers: pageNumConfig
+              },
+              titlePage: state.style.hideFirstPageHeader
+            },
+            headers: {
+              default: makeHeader(sec.title, false),
+              even: makeHeader(state.meta.title, true),
+              first: new Header({ children: [] })
+            },
+            footers: {
+              default: makeFooter(false),
+              even: makeFooter(true),
+              first: makeFooter(false)
+            },
+            children
+          });
+        }
+
+        const doc = new Document({
+          evenAndOddHeaderAndFooters: true,
+          mirrorMargins: state.page.mirrorMargins,
+          sections: docSections
+        });
+
+        const blob = await Packer.toBlob(doc);
+        const safeName = (state.meta.title || 'Buku-TataBuku').replace(/[^a-zA-Z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
+        saveAs(blob, `${safeName}-Layout.docx`);
+        showToast('File Word (.docx) berhasil diunduh!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Terjadi kesalahan saat mengekspor ke Word.', 'error');
+      }
+    }
+
+    /* =========================================================================
+       EVENT LISTENERS & INISIALISASI
+       ========================================================================= */
+    function initEvents() {
+      // Tab Sidebar
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            const active = b.dataset.tab === tab;
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('text-slate-900', active);
+            b.classList.toggle('dark:text-white', active);
+            b.classList.toggle('font-semibold', active);
+            b.classList.toggle('border-transparent', !active);
+            b.classList.toggle('text-slate-500', !active);
+          });
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `panel-${tab}`));
+        });
+      });
+
+      // Tema Gelap/Terang
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+
+      // Muat Contoh
+      document.getElementById('btn-load-sample').addEventListener('click', () => {
+        loadSample();
+        showToast('Naskah contoh (gambar, tabel & rumus) dimuat ulang.', 'success');
+      });
+
+      // Upload .docx
+      const docxInput = document.getElementById('docx-input');
+      const dropzone = document.getElementById('dropzone');
+      docxInput.addEventListener('change', (e) => { if (e.target.files[0]) handleDocxUpload(e.target.files[0]); });
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50'); });
+      dropzone.addEventListener('dragleave', () => { dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50'); });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
+        if (e.dataTransfer.files[0]) handleDocxUpload(e.dataTransfer.files[0]);
+      });
+
+      // Metadata & Sanitizer
+      document.getElementById('input-title').addEventListener('input', (e) => { state.meta.title = e.target.value; rebuildBook(); });
+      document.getElementById('input-subtitle').addEventListener('input', (e) => { state.meta.subtitle = e.target.value; rebuildBook(); });
+      document.getElementById('input-author').addEventListener('input', (e) => { state.meta.author = e.target.value; rebuildBook(); });
+      document.getElementById('toggle-clean-spaces').addEventListener('change', (e) => { state.sanitizer.cleanSpaces = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-smart-quotes').addEventListener('change', (e) => { state.sanitizer.smartQuotes = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-auto-toc').addEventListener('change', (e) => { state.sanitizer.autoToc = e.target.checked; rebuildBook(); });
+
+      // Preset Ukuran Buku
+      document.querySelectorAll('.preset-size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          state.page.preset = key;
+          state.page.widthCm = SIZE_PRESETS[key].widthCm;
+          state.page.heightCm = SIZE_PRESETS[key].heightCm;
+          document.querySelectorAll('.preset-size-btn').forEach(b => {
+            const active = b.dataset.preset === key;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-50', active);
+            b.classList.toggle('dark:bg-slate-800/80', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      // Margin
+      document.getElementById('toggle-mirror').addEventListener('change', (e) => { state.page.mirrorMargins = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-odd-chapter').addEventListener('change', (e) => { state.page.chapterOnOdd = e.target.checked; rebuildBook(); });
+      [
+        ['range-margin-inner', 'val-margin-inner', 'marginInner'],
+        ['range-margin-outer', 'val-margin-outer', 'marginOuter'],
+        ['range-margin-top', 'val-margin-top', 'marginTop'],
+        ['range-margin-bottom', 'val-margin-bottom', 'marginBottom']
+      ].forEach(([rId, vId, prop]) => {
+        document.getElementById(rId).addEventListener('input', (e) => {
+          state.page[prop] = Number(e.target.value);
+          document.getElementById(vId).textContent = `${state.page[prop]} mm`;
+          rebuildBook();
+        });
+      });
+
+      // Tipografi & Drop Cap
+      document.getElementById('select-font').addEventListener('change', (e) => { state.typo.fontName = e.target.value; rebuildBook(); });
+      document.getElementById('range-font-size').addEventListener('input', (e) => {
+        state.typo.fontSize = Number(e.target.value);
+        document.getElementById('val-font-size').textContent = `${state.typo.fontSize} pt`;
+        rebuildBook();
+      });
+      document.getElementById('range-line-height').addEventListener('input', (e) => {
+        state.typo.lineHeight = Number(e.target.value);
+        document.getElementById('val-line-height').textContent = state.typo.lineHeight.toFixed(2);
+        rebuildBook();
+      });
+      document.getElementById('range-indent').addEventListener('input', (e) => {
+        state.typo.indentMm = Number(e.target.value);
+        document.getElementById('val-indent').textContent = `${state.typo.indentMm} mm`;
+        rebuildBook();
+      });
+      document.getElementById('toggle-justify').addEventListener('change', (e) => { state.typo.justify = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-dropcap').addEventListener('change', (e) => {
+        state.typo.dropCap = e.target.checked;
+        document.getElementById('dropcap-style-group').classList.toggle('opacity-40', !state.typo.dropCap);
+        rebuildBook();
+      });
+
+      document.querySelectorAll('.dc-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.typo.dropCapStyle = btn.dataset.dc;
+          document.querySelectorAll('.dc-style-btn').forEach(b => {
+            const active = b.dataset.dc === state.typo.dropCapStyle;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-50', active);
+            b.classList.toggle('dark:bg-slate-800', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      // Estetika Bab & Tabel
+      document.querySelectorAll('.chapter-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.style.chapterStyle = btn.dataset.style;
+          document.querySelectorAll('.chapter-style-btn').forEach(b => {
+            const active = b.dataset.style === state.style.chapterStyle;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-50', active);
+            b.classList.toggle('dark:bg-slate-800/80', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      document.querySelectorAll('.table-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.style.tableStyle = btn.dataset.tstyle;
+          document.querySelectorAll('.table-style-btn').forEach(b => {
+            const active = b.dataset.tstyle === state.style.tableStyle;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-100', active);
+            b.classList.toggle('dark:bg-slate-800', active);
+            b.classList.toggle('font-semibold', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      // Header & Penomoran
+      document.getElementById('toggle-header').addEventListener('change', (e) => { state.style.showHeader = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-header-line').addEventListener('change', (e) => { state.style.headerLine = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-hide-first-header').addEventListener('change', (e) => { state.style.hideFirstPageHeader = e.target.checked; rebuildBook(); });
+      document.getElementById('toggle-roman').addEventListener('change', (e) => { state.style.romanFrontMatter = e.target.checked; rebuildBook(); });
+
+      document.querySelectorAll('.pnum-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.style.pageNumStyle = btn.dataset.pnum;
+          document.querySelectorAll('.pnum-style-btn').forEach(b => {
+            const active = b.dataset.pnum === state.style.pageNumStyle;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-100', active);
+            b.classList.toggle('dark:bg-slate-800', active);
+            b.classList.toggle('font-semibold', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      document.querySelectorAll('.pnum-pos-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.style.pageNumPos = btn.dataset.ppos;
+          document.querySelectorAll('.pnum-pos-btn').forEach(b => {
+            const active = b.dataset.ppos === state.style.pageNumPos;
+            b.classList.toggle('border-2', active);
+            b.classList.toggle('border-slate-900', active);
+            b.classList.toggle('dark:border-indigo-500', active);
+            b.classList.toggle('bg-slate-100', active);
+            b.classList.toggle('dark:bg-slate-800', active);
+            b.classList.toggle('font-semibold', active);
+            b.classList.toggle('border', !active);
+            b.classList.toggle('border-slate-200', !active);
+          });
+          rebuildBook();
+        });
+      });
+
+      // Mode Tampilan Preview
+      const btnSingle = document.getElementById('btn-view-single');
+      const btnSpread = document.getElementById('btn-view-spread');
+      btnSingle.addEventListener('click', () => {
+        state.preview.viewMode = 'single';
+        btnSingle.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm flex items-center gap-1.5 transition';
+        btnSpread.className = 'px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition';
+        renderPreviewPages();
+      });
+      btnSpread.addEventListener('click', () => {
+        state.preview.viewMode = 'spread';
+        btnSpread.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm flex items-center gap-1.5 transition';
+        btnSingle.className = 'px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition';
+        renderPreviewPages();
+      });
+
+      // Zoom & Lompat Cepat
+      document.getElementById('range-zoom').addEventListener('input', (e) => { state.preview.zoom = Number(e.target.value); applyZoom(); });
+      document.getElementById('jump-to-section').addEventListener('change', (e) => {
+        const target = document.querySelector(`#preview-container [data-section-id="${e.target.value}"]`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      // Ekspor
+      document.getElementById('btn-export-pdf').addEventListener('click', exportToPDF);
+      document.getElementById('btn-export-docx').addEventListener('click', exportToDocx);
+    }
+
+    function loadSample() {
+      state.meta = {
+        title: 'Arsitektur Halaman & Tipografi Ilmiah',
+        subtitle: 'Panduan Otomatisasi Tata Letak Buku, Tabel, Gambar & Rumus Matematika',
+        author: 'Raka Pratama & Tim Redaksi'
+      };
+      document.getElementById('input-title').value = state.meta.title;
+      document.getElementById('input-subtitle').value = state.meta.subtitle;
+      document.getElementById('input-author').value = state.meta.author;
+      document.getElementById('upload-filename').classList.add('hidden');
+
+      state.rawSections = getSampleManuscript();
+      renderStructureInspector();
+      rebuildBook();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initEvents();
+      loadSample();
+    });
+  </script>
+</body>
+</html>
